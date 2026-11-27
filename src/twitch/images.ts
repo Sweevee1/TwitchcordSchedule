@@ -42,34 +42,42 @@ async function getToken(): Promise<string> {
   return _cachedToken;
 }
 
+interface IgdbGame {
+  artworks?: Array<{ url: string; width: number; height: number }>;
+  screenshots?: Array<{ url: string }>;
+}
+
+// IGDB external_games source id for Twitch. uid values from other stores (Steam, GOG, ...)
+// can collide with Twitch category IDs, so the source MUST be part of the filter.
+const IGDB_SOURCE_TWITCH = 14;
+
+async function queryIgdbExternalGame(twitchCategoryId: string, sourceField: string): Promise<IgdbGame | null | undefined> {
+  const token = await getToken();
+  const res = await fetch('https://api.igdb.com/v4/external_games', {
+    method: 'POST',
+    headers: {
+      'Client-ID': _clientId,
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'text/plain',
+    },
+    body: `fields game.artworks.url,game.artworks.width,game.artworks.height,game.screenshots.url; ` +
+      `where uid = "${twitchCategoryId}" & ${sourceField} = ${IGDB_SOURCE_TWITCH}; limit 1;`,
+  });
+  if (!res.ok) {
+    if (res.status === 401) _cachedToken = null;
+    return undefined; // query failed (e.g. unknown field) — caller may retry another field
+  }
+  const rows = await res.json() as Array<{ game?: IgdbGame }>;
+  return rows[0]?.game ?? null;
+}
+
 async function fetchIgdbArtwork(twitchCategoryId: string): Promise<string | null> {
   if (!_clientId || !_clientSecret) return null;
   try {
-    const token = await getToken();
-
-    // Look up by Twitch category ID — exact match, never wrong game
-    const res = await fetch('https://api.igdb.com/v4/games', {
-      method: 'POST',
-      headers: {
-        'Client-ID': _clientId,
-        'Authorization': `Bearer ${token}`,
-        'Content-Type': 'text/plain',
-      },
-      body: `fields artworks.url,artworks.width,artworks.height,screenshots.url; where external_games.uid = "${twitchCategoryId}"; limit 1;`,
-    });
-
-    if (!res.ok) {
-      if (res.status === 401) _cachedToken = null;
-      return null;
-    }
-
-    const data = await res.json() as Array<{
-      artworks?: Array<{ url: string; width: number; height: number }>;
-      screenshots?: Array<{ url: string }>;
-    }>;
-    if (!data?.length) return null;
-
-    const game = data[0];
+    // Newer IGDB field first, then the legacy `category` field.
+    let game = await queryIgdbExternalGame(twitchCategoryId, 'external_game_source');
+    if (game === undefined) game = await queryIgdbExternalGame(twitchCategoryId, 'category');
+    if (!game) return null;
 
     // Pick the landscape artwork closest to 16:9
     const landscape = (game.artworks ?? []).filter(a => a.width > a.height);
@@ -88,7 +96,18 @@ async function fetchIgdbArtwork(twitchCategoryId: string): Promise<string | null
     }
 
     return null;
-  } catch {
+  } catch (err) {
+    console.warn(`[images] IGDB lookup failed for category ${twitchCategoryId}: ${String(err)}`);
+    return null;
+  }
+}
+
+async function fetchTwitchBoxArt(apiClient: ApiClient, categoryId: string): Promise<string | null> {
+  try {
+    const game = await apiClient.games.getGameById(categoryId);
+    return game ? urlToBase64DataUri(game.getBoxArtUrl(285, 380)) : null;
+  } catch (err) {
+    console.warn(`[images] Twitch box art lookup failed for category ${categoryId}: ${String(err)}`);
     return null;
   }
 }
@@ -120,10 +139,10 @@ export async function getGameImage(
 ): Promise<string | null> {
   const cacheKey = `game:${categoryId}`;
   if (imageCache.has(cacheKey)) return imageCache.get(cacheKey)!;
-  // apiClient unused now but kept in signature to avoid touching engine.ts call sites
-  void apiClient;
   try {
-    const dataUri = await fetchIgdbArtwork(categoryId);
+    // IGDB landscape art fits Discord's 16:9 cover; Twitch's own (portrait) box art is the
+    // always-correct fallback when IGDB has nothing or fails.
+    const dataUri = (await fetchIgdbArtwork(categoryId)) ?? (await fetchTwitchBoxArt(apiClient, categoryId));
     imageCache.set(cacheKey, dataUri);
     return dataUri;
   } catch {
