@@ -40,10 +40,28 @@ function findSh() {
   return candidates.find((c) => spawnSync(c, ['-c', 'exit 0']).status === 0);
 }
 
+// Installed git hooks are COPIES of private-docs/hooks/private-sync. If a machine's copies are older than the
+// synced source (e.g. a fix made on another machine), re-run the idempotent bootstrap so nobody has to.
+function refreshHooks(sidecar) {
+  const src = path.join(root, 'private-docs', 'hooks', 'private-sync');
+  const boot = path.join(root, 'private-docs', 'bootstrap.sh');
+  if (!fs.existsSync(src) || !fs.existsSync(boot)) return skip('already set up; private-docs not present');
+  const hooksDir = (git(['rev-parse', '--git-path', 'hooks']).stdout || '').trim();
+  const norm = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/\r/g, ''); } catch (e) { return null; } };
+  const want = norm(src);
+  const stale = ['pre-push', 'reference-transaction'].some((h) => norm(path.resolve(root, hooksDir, h)) !== want);
+  if (!stale) return skip('already set up; hooks current');
+  const sh = findSh();
+  if (!sh) return skip('hooks are stale but no `sh` found');
+  const r = spawnSync(sh, ['private-docs/bootstrap.sh', sidecar], { cwd: root, stdio: 'ignore', timeout: 60000 });
+  log(r.status === 0 ? 'refreshed private-sync hooks.' : 'hooks are stale and refresh failed; run: sh private-docs/bootstrap.sh');
+}
+
 function main() {
   if (process.env.CI || process.env.TWITCHCORD_SKIP_PRIVATE_SETUP) return skip('CI or opted out');
   if (!fs.existsSync(path.join(root, '.git'))) return skip('no .git (Docker build / tarball)');
-  if ((git(['config', '--get', 'private.sidecar']).stdout || '').trim()) return skip('already set up');
+  const existing = (git(['config', '--get', 'private.sidecar']).stdout || '').trim();
+  if (existing) return refreshHooks(existing); // already set up: just keep its hooks current
 
   // Raw configured URL (NOT `remote get-url`, which applies insteadOf rewrites and could leak tokens
   // into the sidecar config). Works for https://github.com/o/r(.git) and git@github.com:o/r(.git).
