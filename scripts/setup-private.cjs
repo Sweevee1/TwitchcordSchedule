@@ -13,6 +13,8 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const log = (m) => console.log(`[setup-private] ${m}`);
+// silent by default; set TWITCHCORD_PRIVATE_DEBUG=1 to see why setup was skipped
+const skip = (why) => { if (process.env.TWITCHCORD_PRIVATE_DEBUG) log(`skipped: ${why}`); };
 
 function git(args, extra = {}) {
   return spawnSync('git', args, {
@@ -39,16 +41,18 @@ function findSh() {
 }
 
 function main() {
-  if (process.env.CI || process.env.TWITCHCORD_SKIP_PRIVATE_SETUP) return; // CI / opt-out
-  if (!fs.existsSync(path.join(root, '.git'))) return; // Docker builds, tarballs
-  if ((git(['config', '--get', 'private.sidecar']).stdout || '').trim()) return; // already set up
+  if (process.env.CI || process.env.TWITCHCORD_SKIP_PRIVATE_SETUP) return skip('CI or opted out');
+  if (!fs.existsSync(path.join(root, '.git'))) return skip('no .git (Docker build / tarball)');
+  if ((git(['config', '--get', 'private.sidecar']).stdout || '').trim()) return skip('already set up');
 
-  const origin = (git(['remote', 'get-url', 'origin']).stdout || '').trim();
-  if (!/^https:\/\/github\.com\//.test(origin)) return;
+  // Raw configured URL (NOT `remote get-url`, which applies insteadOf rewrites and could leak tokens
+  // into the sidecar config). Works for https://github.com/o/r(.git) and git@github.com:o/r(.git).
+  const origin = (git(['config', '--get', 'remote.origin.url']).stdout || '').trim();
+  if (!/github\.com[/:]/.test(origin)) return skip('origin is not a github.com remote');
   const privateUrl = origin.replace(/(\.git)?\/?$/, '-private.git');
 
   // Can this machine's GitHub login read it? If not, this is simply not the maintainer: stay silent.
-  if (git(['ls-remote', '--exit-code', privateUrl, 'HEAD']).status !== 0) return;
+  if (git(['ls-remote', '--exit-code', privateUrl, 'HEAD']).status !== 0) return skip('private repo not readable with this login');
 
   if (fs.existsSync(path.join(root, 'CLAUDE.md')) || fs.existsSync(path.join(root, 'private-docs'))) {
     log('private files already exist here; not overwriting. Run: sh private-docs/bootstrap.sh');
