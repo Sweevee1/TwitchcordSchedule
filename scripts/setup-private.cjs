@@ -2,7 +2,7 @@
 'use strict';
 // Maintainer convenience, run automatically by `npm install` (see "prepare" in package.json).
 //
-// If - and only if - this clone's GitHub account can read the companion "<origin>-private"
+// If - and only if - this clone's GitHub account can read the companion "<origin>-Private-Docs"
 // repository, restore the maintainer's private notes next to the code and wire up the sync hooks.
 // For everyone else (contributors, forks, CI, Docker builds) this is a silent no-op.
 // It never throws and never fails an install.
@@ -13,8 +13,8 @@ const path = require('path');
 
 const root = path.resolve(__dirname, '..');
 const log = (m) => console.log(`[setup-private] ${m}`);
-// silent by default; set TWITCHCORD_PRIVATE_DEBUG=1 to see why setup was skipped
-const skip = (why) => { if (process.env.TWITCHCORD_PRIVATE_DEBUG) log(`skipped: ${why}`); };
+// silent by default; set PRIVATE_DOCS_DEBUG=1 to see why setup was skipped
+const skip = (why) => { if (process.env.PRIVATE_DOCS_DEBUG) log(`skipped: ${why}`); };
 
 function git(args, extra = {}) {
   return spawnSync('git', args, {
@@ -58,7 +58,7 @@ function refreshHooks(sidecar) {
 }
 
 function main() {
-  if (process.env.CI || process.env.TWITCHCORD_SKIP_PRIVATE_SETUP) return skip('CI or opted out');
+  if (process.env.CI || process.env.PRIVATE_DOCS_SKIP) return skip('CI or opted out');
   if (!fs.existsSync(path.join(root, '.git'))) return skip('no .git (Docker build / tarball)');
   const existing = (git(['config', '--get', 'private.sidecar']).stdout || '').trim();
   if (existing) return refreshHooks(existing); // already set up: just keep its hooks current
@@ -67,10 +67,10 @@ function main() {
   // into the sidecar config). Works for https://github.com/o/r(.git) and git@github.com:o/r(.git).
   const origin = (git(['config', '--get', 'remote.origin.url']).stdout || '').trim();
   if (!/github\.com[/:]/.test(origin)) return skip('origin is not a github.com remote');
-  const privateUrl = origin.replace(/(\.git)?\/?$/, '-private.git');
+  const privateUrl = origin.replace(/(\.git)?\/?$/, '-Private-Docs.git');
 
   // Can this machine's GitHub login read it? If not, this is simply not the maintainer: stay silent.
-  if (git(['ls-remote', '--exit-code', privateUrl, 'HEAD']).status !== 0) return skip('private repo not readable with this login');
+  if (git(['ls-remote', '--exit-code', privateUrl, 'HEAD']).status !== 0) return skip('private docs repo not readable with this login');
 
   if (fs.existsSync(path.join(root, 'CLAUDE.md')) || fs.existsSync(path.join(root, 'private-docs'))) {
     log('private files already exist here; not overwriting. Run: sh private-docs/bootstrap.sh');
