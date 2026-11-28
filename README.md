@@ -1,180 +1,92 @@
 # TwitchcordSchedule
 
-Syncs Twitch stream schedules to Discord Guild Scheduled Events. Self-hosted alternative to Streamcord's premium schedule feature.
+A self-hosted app that mirrors your Twitch stream schedule to Discord scheduled events. Only events the bot created are ever touched.
 
-- Creates, updates, and deletes Discord events to mirror your Twitch schedule
-- **Cancels** Discord events (with subscriber notification) when a stream is cancelled on Twitch
-- Supports multiple Twitch channels and multiple Discord servers from one instance
-- Per-server settings: custom title/description templates, cover image style, max events
-- Cover images sourced from IGDB (landscape artwork — never stretched)
-- Dark web dashboard at port 3000
-- Runs 24/7 as a Docker container, SQLite database (no external DB needed)
 
----
+## Getting started
 
-## Step 1 — Create a Twitch Application
+You need credentials from two places.
 
-You need a Twitch developer app so the bot can read stream schedules.
+**Twitch:** at [dev.twitch.tv/console](https://dev.twitch.tv/console), register an application with the OAuth Redirect URL `http://localhost` and Category **Other**. Click **Manage**, then **New Secret**, and copy the **Client ID** and **Client Secret**.
 
-1. Go to [dev.twitch.tv/console](https://dev.twitch.tv/console) and log in
-2. Click **Register Your Application**
-3. Fill in any name (e.g. `TwitchcordSchedule`), set the OAuth Redirect URL to `http://localhost`, and set Category to **Other**
-4. Click **Create**
-5. Click **Manage** on your new app, then click **New Secret**
-6. Copy and save your **Client ID** and **Client Secret** — you'll need these later
+**Discord:** at [discord.com/developers/applications](https://discord.com/developers/applications), create an application. On the **Bot** tab, click **Reset Token** and copy the **Bot Token**. Then under **OAuth2 → URL Generator**, tick these boxes, and open the generated URL to invite the bot to your server(s).
 
----
+| Section | Tick |
+| --- | --- |
+| Scopes | `bot` and `applications.commands` |
+| Bot Permissions | `Manage Events` and `View Channels` |
 
-## Step 2 — Create a Discord Bot
+## Install on Unraid/Docker
 
-You need a Discord bot that can create and manage server events.
+In the Unraid **Docker** tab, click **Add Container**.
 
-1. Go to [discord.com/developers/applications](https://discord.com/developers/applications) and log in
-2. Click **New Application**, give it a name (e.g. `TwitchcordSchedule`), and click **Create**
-3. Go to the **Bot** tab on the left → scroll down to **Privileged Gateway Intents** → enable **Server Members Intent**
-4. Still on the **Bot** tab, click **Reset Token**, then copy and save your **Bot Token** — you'll need this later
-5. Go to the **OAuth2** tab → **URL Generator**:
-   - Under **Scopes**, check `bot` and `applications.commands`
-   - Under **Bot Permissions**, check `Manage Events` and `View Channels`
-6. Scroll down, copy the generated URL, open it in your browser, and invite the bot to your Discord server(s)
+| Field | Value |
+| --- | --- |
+| Name | `TwitchcordSchedule` |
+| Repository | `ghcr.io/sweevee1/twitchcordschedule:latest` |
+| Network Type | `Bridge` |
+| Port | Container `3000` → Host `3000` |
+| Path | Container `/app/data` → Host `/mnt/user/appdata/twitchcordschedule` |
+| Variable | `TWITCH_CLIENT_ID` = your Client ID |
+| Variable | `TWITCH_CLIENT_SECRET` = your Client Secret |
+| Variable | `DISCORD_BOT_TOKEN` = your Bot Token |
 
----
+Open the dashboard at: `http://YOUR-SERVER-IP:3000`
 
-## Step 3 — Install & Run
+The dashboard has no login. Keep it on your home network or behind a reverse proxy with authentication. Do not expose port 3000 directly to the internet.
 
-### Option A — Docker Compose
+### Docker Compose
 
-If you have Docker installed on your machine or server:
+```bash
+git clone https://github.com/Sweevee1/TwitchcordSchedule.git
+cd TwitchcordSchedule
+cp .env.example .env   # fill in the three credentials
+docker compose up -d
+```
 
-1. Download the project:
-   ```bash
-   git clone https://github.com/Sweevee1/TwitchcordSchedule.git
-   cd TwitchcordSchedule
-   ```
+Then open [http://localhost:3000](http://localhost:3000).
 
-2. Create a file named `.env` in the project folder with your credentials:
-   ```env
-   TWITCH_CLIENT_ID=your_client_id_here
-   TWITCH_CLIENT_SECRET=your_client_secret_here
-   DISCORD_BOT_TOKEN=your_bot_token_here
-   ```
+## Add a Channel
 
-3. Start the container:
-   ```bash
-   docker compose up -d
-   ```
+1. Open the dashboard.
+2. Type a Twitch username in **Twitch channels** and click **Add**.
+3. Click a server in the sidebar. The bot links the channel to every server it is already in.
+4. Adjust the templates, cover image and max events (default 5) for that server.
 
-4. Open the dashboard at [http://localhost:3000](http://localhost:3000)
+The first sync runs on the next 30-minute mark. To sync straight away, click **Sync now**.
 
----
+## Templates
 
-### Option B — Unraid
+Use `{variable}` in event titles and descriptions:
 
-1. In the Unraid UI, go to the **Docker** tab and click **Add Container**
+| Variable | Value |
+| --- | --- |
+| `{title}` | Stream title |
+| `{category}` | Game/category name |
+| `{broadcaster}` | Broadcaster display name |
+| `{user.twitch_url}` | `https://twitch.tv/username` |
+| `{user.description}` | Twitch channel bio |
+| `{event.start_time}` / `{event.end_time}` | Discord timestamp |
 
-2. Fill in the following fields:
-
-   | Field | Value |
-   |---|---|
-   | **Name** | `TwitchcordSchedule` |
-   | **Repository** | `ghcr.io/sweevee1/twitchcordschedule:latest` |
-   | **Network Type** | `Bridge` |
-
-3. Click **Add another Path, Port, Variable, Label or Device** to add a volume:
-
-   | Type | Name | Container Path | Host Path |
-   |---|---|---|---|
-   | Path | `Data` | `/app/data` | `/mnt/user/appdata/twitchcordschedule` |
-
-4. Add the following environment variables (click **Add another Path...** → Variable for each):
-
-   | Name | Value |
-   |---|---|
-   | `TWITCH_CLIENT_ID` | your Client ID from Step 1 |
-   | `TWITCH_CLIENT_SECRET` | your Client Secret from Step 1 |
-   | `DISCORD_BOT_TOKEN` | your Bot Token from Step 2 |
-   | `PORT` | `3000` (or any free port on your server) |
-
-5. Add a port mapping so the dashboard is reachable from your network (click **Add another Path...** → Port):
-
-   | Type | Name | Container Port | Host Port |
-   |---|---|---|---|
-   | Port | `WebUI` | *(same as your PORT value)* | *(same as your PORT value)* |
-
-   > Both ports must match your `PORT` variable — the container port is what the app listens on inside Docker, and the host port is how you reach it from your network.
-
-6. Click **Apply** — Unraid will pull the image and start the container
-
-7. Open the dashboard at `http://YOUR-UNRAID-IP:PORT`
-
----
-
-## Step 4 — Add your first channel
-
-1. Open the dashboard (port `3000`)
-2. In the **Channels** section, type a Twitch username and click **Add**
-3. The bot will link it to any Discord servers it's already in
-4. Click a server in the sidebar to configure templates, cover images, and max events per server
-
-The bot syncs every 30 minutes automatically. You can also trigger a manual sync from the dashboard.
-
----
+Timestamps accept a Discord style suffix, e.g. `{event.start_time:R}` for "in 2 hours". Valid styles are `t T d D f F R`. More variables, such as `{stream.title}`, `{game.name}`, `{user.__id__}` and `{game.__id__}`, are listed on the dashboard's variable reference page.
 
 ## Environment Variables
 
 | Variable | Required | Description |
-|---|---|---|
+| --- | --- | --- |
 | `TWITCH_CLIENT_ID` | Yes | From dev.twitch.tv |
 | `TWITCH_CLIENT_SECRET` | Yes | From dev.twitch.tv |
 | `DISCORD_BOT_TOKEN` | Yes | From discord.com/developers |
 | `PORT` | No | Dashboard port (default `3000`) |
-| `DB_PATH` | No | SQLite file path (default `/app/data/db.sqlite`) |
-| `BASE_URL` | No | Cosmetic label shown in startup log only |
+| `DB_PATH` | No | SQLite file path (default `/app/data/db.sqlite` in Docker) |
+| `BASE_URL` | No | Label shown in the startup log only |
 
----
+## Development
 
-## Template Variables
-
-Use `{variable}` syntax in event title and description templates:
-
-| Variable | Value |
-|---|---|
-| `{title}` / `{stream.title}` | Stream title |
-| `{category}` / `{game.name}` | Game/category name |
-| `{broadcaster}` / `{user.name}` / `{user.twitch_name}` | Broadcaster display name |
-| `{user.twitch_url}` | `https://twitch.tv/username` |
-| `{user.description}` | Twitch channel bio |
-| `{user.__id__}` | Twitch broadcaster ID |
-| `{game.__id__}` | Twitch category ID |
-| `{event.start_time}` | Discord timestamp `<t:UNIX>` |
-| `{event.start_time:R}` | Relative time (e.g. "in 2 hours") |
-| `{event.start_time:F}` | Full date and time |
-| `{event.end_time}` | End time timestamp |
-
-Any `{event.start_time:X}` or `{event.end_time:X}` where X is a Discord timestamp style (`t T d D f F R`) is supported.
-
----
-
-## Local Development
+Requires Node.js 22.5+ (for the built-in `node:sqlite`).
 
 ```bash
 npm install
 cp .env.example .env   # fill in credentials
-npm run dev            # ts-node
+npm run dev
 ```
-
-Type-check only:
-```bash
-npx tsc --noEmit
-```
-
----
-
-## Tech Stack
-
-- **Node.js 22 / TypeScript**
-- **@twurple/api + @twurple/auth** — Twitch API (app token, no user OAuth)
-- **discord.js v14** — Discord bot and Guild Scheduled Events
-- **node:sqlite** (Node.js built-in) — zero native dependencies
-- **Express** — web dashboard
-- **node-cron** — 30-minute scheduler
