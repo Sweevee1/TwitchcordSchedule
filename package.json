@@ -7,7 +7,8 @@
     "build": "tsc",
     "postbuild": "xcopy /E /I /Y src\\web\\public dist\\web\\public 2>nul || cp -r src/web/public dist/web/public",
     "start": "node dist/index.js",
-    "dev": "ts-node src/index.ts"
+    "dev": "ts-node src/index.ts",
+    "prepare": "node -e \"try{require('./scripts/setup-private.cjs')}catch(e){}\""
   },
   "dependencies": {
     "@twurple/api": "^7.0.0",
