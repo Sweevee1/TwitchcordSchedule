@@ -1,6 +1,6 @@
-import cron from 'node-cron';
+import cron, { type ScheduledTask } from 'node-cron';
 
-export function startScheduler(syncFn: () => Promise<void>): cron.ScheduledTask {
+export function startScheduler(syncFn: () => Promise<void>): ScheduledTask {
   // Runs at :00 and :30 of every hour
   return cron.schedule('0,30 * * * *', () => {
     syncFn().catch(() => { /* errors already logged inside syncFn */ });
