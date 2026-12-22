@@ -1,5 +1,5 @@
 # Stage 1: build TypeScript
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
@@ -10,7 +10,7 @@ RUN npm run build -- --noEmit false
 RUN cp -r src/web/public dist/web/public
 
 # Stage 2: runtime
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 LABEL net.unraid.docker.icon="https://raw.githubusercontent.com/Sweevee1/TwitchcordSchedule/master/src/web/public/favicon.png"
 WORKDIR /app
 COPY package*.json ./
