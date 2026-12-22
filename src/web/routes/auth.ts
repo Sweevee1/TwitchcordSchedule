@@ -14,7 +14,7 @@ export function createAuthRouter(
   const router = Router();
 
   router.post('/twitch/channel', async (req, res) => {
-    const { channelName } = req.body as { channelName?: string };
+    const { channelName } = (req.body ?? {}) as { channelName?: string };
     if (!channelName?.trim()) {
       return res.status(400).json({ error: 'channelName is required' });
     }

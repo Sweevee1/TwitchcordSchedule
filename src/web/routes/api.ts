@@ -91,7 +91,7 @@ export function createApiRouter(
       return res.status(404).json({ error: 'Link not found' });
     }
 
-    const { title_template, description_template, image_type, max_events } = req.body as Record<string, string>;
+    const { title_template, description_template, image_type, max_events } = (req.body ?? {}) as Record<string, string>;
     const validImageTypes = ['none', 'profile', 'game'] as const;
     if (!validImageTypes.includes(image_type as typeof validImageTypes[number])) {
       return res.status(400).json({ error: 'Invalid image_type' });
@@ -172,7 +172,7 @@ export function createApiRouter(
   });
 
   router.post('/settings', (req, res) => {
-    const { title_template, description_template, image_type, max_events } = req.body as Record<string, string>;
+    const { title_template, description_template, image_type, max_events } = (req.body ?? {}) as Record<string, string>;
     const validImageTypes = ['none', 'profile', 'game'] as const;
     if (!validImageTypes.includes(image_type as typeof validImageTypes[number])) {
       return res.status(400).json({ error: 'Invalid image_type' });
